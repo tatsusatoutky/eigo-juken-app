@@ -57,13 +57,23 @@ input{font-family:inherit;}
 }
 
 .app-header{
+  display:flex;
+  align-items:center;
+  gap:10px;
   padding:calc(16px + var(--safe-top)) 20px 12px;
+}
+.mascot-avatar{
+  width:36px;
+  height:36px;
+  border-radius:10px;
+  flex:0 0 auto;
 }
 .logo{
   margin:0;
   font-family:var(--font-display);
   font-weight:700;
-  font-size:1.15rem;
+  font-size:1.05rem;
+  line-height:1.3;
 }
 .logo .mark{
   text-decoration:underline wavy;
@@ -346,8 +356,8 @@ button:focus-visible{
 /* ---------- ホーム：追加ナビ ---------- */
 .home-nav{
   display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:10px;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:8px;
   margin-top:14px;
 }
 .btn-secondary{
@@ -361,6 +371,41 @@ button:focus-visible{
   cursor:pointer;
 }
 .btn-secondary:active{opacity:0.8;}
+.home-nav .btn-secondary{
+  font-size:0.8rem;
+  padding:11px 4px;
+}
+
+/* ---------- ホーム：本番カウントダウン ---------- */
+.countdown-box{
+  text-align:center;
+  margin-top:14px;
+  padding:12px;
+  border:1px solid var(--card-border);
+  border-radius:12px;
+  background:var(--card);
+}
+.countdown-text{
+  margin:0;
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  font-size:0.9rem;
+  color:var(--ink-soft);
+}
+.btn-cram{
+  display:block;
+  width:100%;
+  margin-top:10px;
+  padding:12px;
+  font-size:0.9rem;
+  font-weight:700;
+  color:#fff;
+  background:var(--red-pen);
+  border:none;
+  border-radius:10px;
+  cursor:pointer;
+}
+.btn-cram:active{opacity:0.85;}
 
 /* ---------- テスト設定画面 ---------- */
 .setup-box{padding-top:8px;}
@@ -499,6 +544,62 @@ button:focus-visible{
   color:var(--ink);
   white-space:nowrap;
 }
+
+/* ---------- 設定画面 ---------- */
+.field-label{
+  display:block;
+  font-size:0.82rem;
+  color:var(--ink-soft);
+  margin:10px 0 4px;
+}
+.date-input{
+  width:100%;
+  font-size:0.95rem;
+  padding:10px 12px;
+  border:1px solid var(--card-border);
+  border-radius:8px;
+  background:var(--card);
+  color:var(--ink);
+  font-family:var(--font-body);
+}
+.switch-row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:0.9rem;
+}
+.switch-row input{width:18px; height:18px;}
+.setup-hint{
+  font-size:0.78rem;
+  color:var(--ink-faint);
+  margin:8px 0 0;
+  min-height:1.2em;
+}
+.btn-danger{
+  display:block;
+  width:100%;
+  padding:12px;
+  font-size:0.9rem;
+  font-weight:600;
+  color:var(--red-pen);
+  background:var(--red-pen-soft);
+  border:1px solid var(--red-pen);
+  border-radius:10px;
+  cursor:pointer;
+}
+.btn-danger:active{opacity:0.85;}
+
+/* ---------- 発音読み上げボタン ---------- */
+.speak-btn{
+  background:none;
+  border:none;
+  font-size:0.95rem;
+  padding:0 0 0 4px;
+  cursor:pointer;
+  vertical-align:middle;
+  line-height:1;
+}
+.speak-btn:active{opacity:0.6;}
 
 @media (prefers-reduced-motion: reduce){
   *{transition:none !important;}

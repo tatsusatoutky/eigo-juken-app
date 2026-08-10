@@ -19,6 +19,15 @@ const SRS = {
     return this._fmt(dt);
   },
 
+  // fromStr, toStr は "YYYY-MM-DD"。toStrがfromStrより後なら正の日数を返す
+  daysBetween(fromStr, toStr) {
+    const [y1, m1, d1] = fromStr.split("-").map(Number);
+    const [y2, m2, d2] = toStr.split("-").map(Number);
+    const a = new Date(y1, m1 - 1, d1);
+    const b = new Date(y2, m2 - 1, d2);
+    return Math.round((b - a) / 86400000);
+  },
+
   newCard(entryId, entryType) {
     return {
       entryId,
@@ -39,7 +48,10 @@ const SRS = {
   },
 
   // grade: "again" | "good" | "easy"
-  grade(card, grade) {
+  // maxIntervalDays: 目標受験日が近いときに復習間隔を短く締めるための上限（4章「本番日から逆算した復習ペース調整」）。
+  //                  指定なしなら無制限。
+  grade(card, grade, maxIntervalDays) {
+    const cap = maxIntervalDays || Infinity;
     const steps = CONFIG.INTERVAL_STEPS;
     let idx = steps.indexOf(card.intervalDays);
     card.totalCount += 1;
@@ -53,7 +65,7 @@ const SRS = {
       card.streak += 1;
       const bump = grade === "easy" ? 2 : 1;
       idx = idx === -1 ? bump - 1 : Math.min(idx + bump, steps.length - 1);
-      card.intervalDays = steps[idx];
+      card.intervalDays = Math.min(steps[idx], cap);
       const mastered = card.streak >= CONFIG.MASTER_STREAK && card.intervalDays >= CONFIG.MASTER_MIN_INTERVAL;
       card.state = mastered ? "mastered" : "review";
     }

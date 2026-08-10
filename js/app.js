@@ -9,6 +9,7 @@
     testSetup: el("screen-test-setup"),
     testResult: el("screen-test-result"),
     stats: el("screen-stats"),
+    settings: el("screen-settings"),
   };
 
   function showScreen(name) {
@@ -71,6 +72,25 @@
     });
   }
 
+  // ---------- 本番日から逆算したペース調整（SPEC.md 4章） ----------
+
+  const CRAM_WINDOW_DAYS = 30;
+
+  function nearestExamDays() {
+    const dates = [state.settings.examDateHS, state.settings.examDateEiken].filter(Boolean);
+    if (dates.length === 0) return null;
+    const today = SRS.todayStr();
+    const remains = dates.map((d) => SRS.daysBetween(today, d));
+    return Math.min(...remains);
+  }
+
+  function computeIntervalCap() {
+    const remain = nearestExamDays();
+    if (remain === null) return Infinity;
+    if (remain <= 0) return 1;
+    return Math.max(1, Math.floor(remain / 3));
+  }
+
   // ---------- ホーム ----------
 
   function computeCounts() {
@@ -96,6 +116,16 @@
     el("loadingMsg").hidden = true;
     el("statsMini").hidden = false;
     el("homeNav").hidden = false;
+
+    const remain = nearestExamDays();
+    if (remain === null) {
+      el("countdownBox").hidden = true;
+    } else {
+      el("countdownBox").hidden = false;
+      el("countdownText").textContent = remain > 0 ? "本番まであと " + remain + " 日" : "本番日を過ぎています";
+      const isCram = remain <= CRAM_WINDOW_DAYS;
+      el("cramBtn").hidden = !isCram;
+    }
   }
 
   // ---------- 学習セッション（SRS）／テスト共通のキュー進行 ----------
@@ -219,9 +249,16 @@
     resultEl.textContent = isCorrect ? "正解！" : "不正解";
     resultEl.className = "feedback-result " + (isCorrect ? "correct" : "wrong");
     el("feedbackWord").textContent = info.term + (info.meaning ? "（" + info.meaning + "）" : "");
-    el("feedbackExampleEn").textContent = info.exampleEn || "";
+    const exampleForDisplay = info.exampleEn || "";
+    el("feedbackExampleEn").textContent = exampleForDisplay;
     el("feedbackExampleJa").textContent = info.exampleJa || "";
     el("quizFeedback").hidden = false;
+
+    el("speakWordBtn").hidden = !(Speech.supported && info.term);
+    el("speakWordBtn").onclick = () => Speech.speak(info.term);
+    const speakableExample = exampleForDisplay.replace(/^→\s*/, "");
+    el("speakExampleBtn").hidden = !(Speech.supported && speakableExample);
+    el("speakExampleBtn").onclick = () => Speech.speak(speakableExample);
 
     if (state.mode === "test") {
       state.testAnswers.push({ entryType: q.entryType, entry: q.entry, isCorrect, info });
@@ -250,7 +287,7 @@
     if (!q) return; // 出題前後の想定外タイミングでの操作を無視する
     const entry = q.entry;
     const card = state.cards[entry.id] || SRS.newCard(entry.id, q.entryType);
-    SRS.grade(card, grade);
+    SRS.grade(card, grade, computeIntervalCap());
     state.cards[entry.id] = card;
     Storage.saveCards(state.cards);
 
@@ -278,7 +315,11 @@
   // ---------- テストモード ----------
 
   function modeLabel(mode) {
-    return { basic: "中学基礎", pre2: "英検準2級", weak: "苦手単元", custom: "自由選択" }[mode] || mode;
+    return { basic: "中学基礎", pre2: "英検準2級", weak: "苦手単元", custom: "自由選択", cram: "直前対策" }[mode] || mode;
+  }
+
+  function startCramSession() {
+    startTest({ mode: "cram", entryTypes: ["word", "phrase", "dialogue", "grammar"], level: "all", count: 30 });
   }
 
   function updateTestStartEnabled() {
@@ -324,14 +365,19 @@
     showScreen("testSetup");
   }
 
-  function startTest() {
-    const criteria = { ...state.testCriteria };
-    if (criteria.mode === "custom") {
-      criteria.entryTypes = Array.from(document.querySelectorAll(".content-check:checked")).map((c) => c.value);
-      if (criteria.entryTypes.length === 0) criteria.entryTypes = ["word", "phrase", "dialogue", "grammar"];
-    } else if (criteria.mode === "basic" || criteria.mode === "pre2") {
-      criteria.level = criteria.mode;
-      criteria.entryTypes = ["word", "phrase", "dialogue", "grammar"];
+  function startTest(explicitCriteria) {
+    let criteria;
+    if (explicitCriteria) {
+      criteria = explicitCriteria;
+    } else {
+      criteria = { ...state.testCriteria };
+      if (criteria.mode === "custom") {
+        criteria.entryTypes = Array.from(document.querySelectorAll(".content-check:checked")).map((c) => c.value);
+        if (criteria.entryTypes.length === 0) criteria.entryTypes = ["word", "phrase", "dialogue", "grammar"];
+      } else if (criteria.mode === "basic" || criteria.mode === "pre2") {
+        criteria.level = criteria.mode;
+        criteria.entryTypes = ["word", "phrase", "dialogue", "grammar"];
+      }
     }
 
     const refs = TestMode.selectEntries(criteria, state.allEntryRefs, state.entryById, state.cards, criteria.count);
@@ -361,7 +407,7 @@
       .filter((a) => !a.isCorrect)
       .forEach((a) => {
         const card = state.cards[a.entry.id] || SRS.newCard(a.entry.id, a.entryType);
-        SRS.grade(card, "again");
+        SRS.grade(card, "again", computeIntervalCap());
         state.cards[a.entry.id] = card;
       });
     Storage.saveCards(state.cards);
@@ -459,6 +505,72 @@
       : '<p class="empty-msg">まだテストの記録がありません。</p>';
   }
 
+  // ---------- 設定 ----------
+
+  function openSettings() {
+    el("examDateHS").value = state.settings.examDateHS || "";
+    el("examDateEiken").value = state.settings.examDateEiken || "";
+    el("voiceToggle").checked = state.settings.voiceEnabled !== false;
+    el("backupMsg").textContent = "";
+    showScreen("settings");
+  }
+
+  function wireSettingsScreen() {
+    el("examDateHS").addEventListener("change", (e) => {
+      state.settings.examDateHS = e.target.value || null;
+      Storage.saveSettings(state.settings);
+    });
+    el("examDateEiken").addEventListener("change", (e) => {
+      state.settings.examDateEiken = e.target.value || null;
+      Storage.saveSettings(state.settings);
+    });
+    el("voiceToggle").addEventListener("change", (e) => {
+      state.settings.voiceEnabled = e.target.checked;
+      Speech.enabled = e.target.checked;
+      Storage.saveSettings(state.settings);
+    });
+
+    el("exportBtn").addEventListener("click", () => {
+      Backup.exportData();
+      el("backupMsg").textContent = "書き出しました。";
+    });
+    el("importBtn").addEventListener("click", () => el("importFile").click());
+    el("importFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      Backup.importData(file)
+        .then(() => {
+          state.cards = Storage.getCards();
+          state.settings = Storage.getSettings();
+          el("voiceToggle").checked = state.settings.voiceEnabled !== false;
+          Speech.enabled = state.settings.voiceEnabled !== false;
+          el("examDateHS").value = state.settings.examDateHS || "";
+          el("examDateEiken").value = state.settings.examDateEiken || "";
+          el("backupMsg").textContent = "読み込みました。";
+        })
+        .catch(() => {
+          el("backupMsg").textContent = "読み込みに失敗しました。ファイルを確認してください。";
+        })
+        .finally(() => {
+          el("importFile").value = "";
+        });
+    });
+
+    el("deleteAllBtn").addEventListener("click", () => {
+      if (!confirm("学習データ（進捗・設定・テスト履歴）を全て削除します。よろしいですか？")) return;
+      state.cards = {};
+      state.settings = {};
+      Storage.saveCards(state.cards);
+      Storage.saveSettings(state.settings);
+      Storage.saveTestResults([]);
+      el("examDateHS").value = "";
+      el("examDateEiken").value = "";
+      el("voiceToggle").checked = true;
+      Speech.enabled = true;
+      el("backupMsg").textContent = "削除しました。";
+    });
+  }
+
   // ---------- イベント配線 ----------
 
   function wireEvents() {
@@ -484,7 +596,7 @@
       renderHome();
       showScreen("home");
     });
-    el("testStartBtn").addEventListener("click", startTest);
+    el("testStartBtn").addEventListener("click", () => startTest());
     el("resultHomeBtn").addEventListener("click", () => {
       renderHome();
       showScreen("home");
@@ -499,12 +611,22 @@
       renderHome();
       showScreen("home");
     });
+
+    el("settingsBtn").addEventListener("click", openSettings);
+    el("settingsHomeBtn").addEventListener("click", () => {
+      renderHome();
+      showScreen("home");
+    });
+    wireSettingsScreen();
+
+    el("cramBtn").addEventListener("click", startCramSession);
   }
 
   async function init() {
     wireEvents();
     state.cards = Storage.getCards();
     state.settings = Storage.getSettings();
+    Speech.enabled = state.settings.voiceEnabled !== false;
     try {
       await loadAllContent();
     } catch (err) {
