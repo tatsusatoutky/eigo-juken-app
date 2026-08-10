@@ -14,9 +14,10 @@
   }
 
   const state = {
-    allWords: [], // basic + pre2 + intro
-    meaningPool: [], // basic + pre2（4択の不正解選択肢の抽出元）
-    wordById: {},
+    entryById: {}, // id -> { entryType, data }
+    allEntryRefs: [], // [{ id, entryType }, ...] 全コンテンツ（word+phrase+dialogue+grammar）
+    wordMeaningPool: [], // basic/pre2の単語（4択の不正解選択肢の抽出元）
+    phrasePool: [], // 熟語全件（4択の不正解選択肢の抽出元）
     cards: {},
     settings: {},
     queue: [],
@@ -27,20 +28,41 @@
     sessionCorrectCount: 0,
   };
 
-  async function loadWords() {
-    const res = await fetch(CONFIG.DATA_WORDS_URL);
-    const words = await res.json();
-    state.allWords = words;
-    state.meaningPool = words.filter((w) => w.level === "basic" || w.level === "pre2");
-    state.wordById = {};
-    words.forEach((w) => {
-      state.wordById[w.id] = w;
+  async function fetchJson(url) {
+    const res = await fetch(url);
+    return res.json();
+  }
+
+  async function loadAllContent() {
+    const [words, phrases, dialogues, grammarQs] = await Promise.all([
+      fetchJson(CONFIG.DATA_WORDS_URL),
+      fetchJson(CONFIG.DATA_PHRASES_URL),
+      fetchJson(CONFIG.DATA_DIALOGUES_URL),
+      fetchJson(CONFIG.DATA_GRAMMAR_URL),
+    ]);
+
+    state.wordMeaningPool = words.filter((w) => w.level === "basic" || w.level === "pre2");
+    state.phrasePool = phrases;
+
+    const groups = [
+      ["word", words],
+      ["phrase", phrases],
+      ["dialogue", dialogues],
+      ["grammar", grammarQs],
+    ];
+    state.entryById = {};
+    state.allEntryRefs = [];
+    groups.forEach(([entryType, list]) => {
+      list.forEach((data) => {
+        state.entryById[data.id] = { entryType, data };
+        state.allEntryRefs.push({ id: data.id, entryType });
+      });
     });
   }
 
   function computeCounts() {
     const dueCount = Object.values(state.cards).filter((c) => SRS.isDue(c)).length;
-    const newCount = state.allWords.filter((w) => !state.cards[w.id]).length;
+    const newCount = state.allEntryRefs.filter((ref) => !state.cards[ref.id]).length;
     const masteredCount = Object.values(state.cards).filter((c) => c.state === "mastered").length;
     return { dueCount, newCount, masteredCount };
   }
@@ -49,8 +71,8 @@
     const { dueCount, newCount, masteredCount } = computeCounts();
     el("dueCount").textContent = dueCount;
     el("newCount").textContent = newCount;
-    el("totalWordsText").textContent = state.allWords.length + "語";
-    el("masteredText").textContent = masteredCount + "語";
+    el("totalWordsText").textContent = state.allEntryRefs.length + "件";
+    el("masteredText").textContent = masteredCount + "件";
 
     const streak = state.settings.streak || 0;
     el("streakText").textContent = streak > 0 ? "連続学習 " + streak + "日" : "";
@@ -63,12 +85,11 @@
   }
 
   function buildQueue() {
-    const dueWords = Object.values(state.cards)
+    const dueRefs = Object.values(state.cards)
       .filter((c) => SRS.isDue(c))
-      .map((c) => state.wordById[c.entryId])
-      .filter(Boolean);
-    const newWords = state.allWords.filter((w) => !state.cards[w.id]);
-    return Quiz.shuffle(dueWords.concat(newWords));
+      .map((c) => ({ id: c.entryId, entryType: c.entryType }));
+    const newRefs = state.allEntryRefs.filter((ref) => !state.cards[ref.id]);
+    return Quiz.shuffle(dueRefs.concat(newRefs));
   }
 
   function startSession() {
@@ -93,33 +114,51 @@
       endSession();
       return;
     }
-    const word = state.queue.shift();
+    const ref = state.queue.shift();
     updateProgress();
-    state.current = Quiz.build(word, state.meaningPool);
+    const record = state.entryById[ref.id];
+    if (!record) {
+      // データ不整合時はスキップ
+      nextQuestion();
+      return;
+    }
+    state.current = Quiz.build(record.entryType, record.data, {
+      wordMeaningPool: state.wordMeaningPool,
+      phrasePool: state.phrasePool,
+    });
     state.lastWasWrong = false;
     renderQuestion(state.current);
   }
 
+  const TYPE_LABELS = {
+    enToJa: "単語：英語 → 日本語",
+    jaToEn: "単語：日本語 → 英語",
+    fillBlank: "単語：例文の空所補充",
+    spelling: "単語：スペル入力",
+    phraseMeaning4: "熟語：意味",
+    phraseFillBlank: "熟語：例文の空所補充",
+    dialogue4: "会話表現",
+    grammarChoice4: "文法：4択",
+    grammarConjugate: "文法：語形変化",
+  };
+
   function renderQuestion(q) {
+    const isTyped = !q.choices;
+
     el("quizFeedback").hidden = true;
     el("rateButtons").hidden = true;
     el("continueBtn").hidden = true;
-    el("quizInputArea").hidden = q.type !== "spelling";
-    el("quizChoices").hidden = q.type === "spelling";
+    el("quizInputArea").hidden = !isTyped;
+    el("quizChoices").hidden = isTyped;
     el("quizChoices").innerHTML = "";
     el("spellingInput").value = "";
+    el("spellingInput").placeholder = q.type === "grammarConjugate" ? "英語で答えを入力" : "英語でつづりを入力";
 
-    const typeLabels = {
-      enToJa: "英語 → 日本語",
-      jaToEn: "日本語 → 英語",
-      fillBlank: "例文の空所補充",
-      spelling: "スペル入力",
-    };
-    el("quizTypeLabel").textContent = typeLabels[q.type] || "";
+    el("quizTypeLabel").textContent = TYPE_LABELS[q.type] || "";
     el("quizPrompt").textContent = q.promptMain;
     el("quizPromptSub").textContent = q.promptSub || "";
 
-    if (q.type === "spelling") {
+    if (isTyped) {
       el("spellingInput").focus();
     } else {
       q.choices.forEach((choice) => {
@@ -135,7 +174,7 @@
 
   function handleAnswer(isCorrect, chosenBtn) {
     const q = state.current;
-    if (q.type !== "spelling") {
+    if (q.choices) {
       const buttons = Array.from(el("quizChoices").children);
       buttons.forEach((b) => {
         b.classList.add("is-disabled");
@@ -159,12 +198,13 @@
     state.sessionStudiedCount += 1;
     if (isCorrect) state.sessionCorrectCount += 1;
 
+    const info = Quiz.describe(q.entryType, q.entry);
     const resultEl = el("feedbackResult");
     resultEl.textContent = isCorrect ? "正解！" : "不正解";
     resultEl.className = "feedback-result " + (isCorrect ? "correct" : "wrong");
-    el("feedbackWord").textContent = q.word.english + "（" + q.word.meaningJa + "）";
-    el("feedbackExampleEn").textContent = q.word.exampleEn;
-    el("feedbackExampleJa").textContent = q.word.exampleJa;
+    el("feedbackWord").textContent = info.term + (info.meaning ? "（" + info.meaning + "）" : "");
+    el("feedbackExampleEn").textContent = info.exampleEn || "";
+    el("feedbackExampleJa").textContent = info.exampleJa || "";
     el("quizFeedback").hidden = false;
 
     if (isCorrect) {
@@ -179,10 +219,10 @@
 
   function applyGrade(grade) {
     const q = state.current;
-    const word = q.word;
-    const card = state.cards[word.id] || SRS.newCard(word.id, "word");
+    const entry = q.entry;
+    const card = state.cards[entry.id] || SRS.newCard(entry.id, q.entryType);
     SRS.grade(card, grade);
-    state.cards[word.id] = card;
+    state.cards[entry.id] = card;
     Storage.saveCards(state.cards);
 
     state.settings = SRS.recordStudyActivity(state.settings);
@@ -223,9 +263,9 @@
     state.cards = Storage.getCards();
     state.settings = Storage.getSettings();
     try {
-      await loadWords();
+      await loadAllContent();
     } catch (err) {
-      el("loadingMsg").textContent = "単語データの読み込みに失敗しました。ページを再読み込みしてください。";
+      el("loadingMsg").textContent = "データの読み込みに失敗しました。ページを再読み込みしてください。";
       return;
     }
     renderHome();

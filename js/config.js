@@ -8,4 +8,7 @@ const CONFIG = {
   // 意味を問う出題パターン（basic/pre2のみが対象）
   MEANING_QUIZ_TYPES: ["enToJa", "jaToEn", "fillBlank"],
   DATA_WORDS_URL: "data/words.json",
+  DATA_PHRASES_URL: "data/phrases.json",
+  DATA_DIALOGUES_URL: "data/dialogues.json",
+  DATA_GRAMMAR_URL: "data/grammar.json",
 };
