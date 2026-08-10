@@ -39,8 +39,9 @@ const Quiz = {
 
     const base = { type, entryType: "word", entry: word };
     if (type === "enToJa") {
+      // 品詞は正解の大きな手がかりになってしまうため出題文には出さず、解答解説側でのみ表示する（Quiz.describe参照）
       const choices = this.shuffle([word.meaningJa, ...this.pickDistractors(meaningPool, word, "meaningJa", 3)]);
-      return { ...base, promptMain: word.english, promptSub: word.pos, choices, correct: word.meaningJa };
+      return { ...base, promptMain: word.english, promptSub: "", choices, correct: word.meaningJa };
     }
     if (type === "jaToEn") {
       const choices = this.shuffle([word.english, ...this.pickDistractors(meaningPool, word, "english", 3)]);
@@ -108,7 +109,8 @@ const Quiz = {
   // フィードバック画面表示用に、entryTypeごとに異なる項目形状を共通の見出し/説明に変換する
   describe(entryType, entry) {
     if (entryType === "word") {
-      return { term: entry.english, meaning: entry.meaningJa, exampleEn: entry.exampleEn, exampleJa: entry.exampleJa };
+      const meaning = entry.pos ? entry.pos + "・" + entry.meaningJa : entry.meaningJa;
+      return { term: entry.english, meaning, exampleEn: entry.exampleEn, exampleJa: entry.exampleJa };
     }
     if (entryType === "phrase") {
       return { term: entry.phrase, meaning: entry.meaningJa, exampleEn: entry.exampleEn, exampleJa: entry.exampleJa };
