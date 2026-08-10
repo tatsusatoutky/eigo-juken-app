@@ -31,6 +31,11 @@
     <p class="empty-msg" id="emptyMsg" hidden>今日の学習分はありません。お疲れさまでした！</p>
     <p class="loading-msg" id="loadingMsg">読み込み中…</p>
 
+    <div class="home-nav" id="homeNav" hidden>
+      <button id="testModeBtn" class="btn-secondary" type="button">テストモード</button>
+      <button id="statsBtn" class="btn-secondary" type="button">統計を見る</button>
+    </div>
+
     <section class="stats-mini" id="statsMini" hidden>
       <div class="stat-row"><span>学習コンテンツ</span><span id="totalWordsText"></span></div>
       <div class="stat-row"><span>習得済み</span><span id="masteredText"></span></div>
@@ -81,11 +86,94 @@
     </div>
   </main>
 
+  <main id="screen-test-setup" class="screen">
+    <div class="setup-box">
+      <p class="summary-title">テストモード</p>
+
+      <div class="setup-group">
+        <p class="setup-label">モード</p>
+        <div class="chip-group" id="testModeButtons">
+          <button type="button" class="chip-btn" data-mode="basic">中学基礎</button>
+          <button type="button" class="chip-btn" data-mode="pre2">英検準2級</button>
+          <button type="button" class="chip-btn" data-mode="weak">苦手単元</button>
+          <button type="button" class="chip-btn" data-mode="custom">自由選択</button>
+        </div>
+      </div>
+
+      <div class="setup-group" id="customOptions" hidden>
+        <p class="setup-label">対象コンテンツ</p>
+        <div class="check-row">
+          <label><input type="checkbox" class="content-check" value="word" checked> 単語</label>
+          <label><input type="checkbox" class="content-check" value="phrase" checked> 熟語</label>
+          <label><input type="checkbox" class="content-check" value="dialogue" checked> 会話表現</label>
+          <label><input type="checkbox" class="content-check" value="grammar" checked> 文法</label>
+        </div>
+        <p class="setup-label">レベル</p>
+        <div class="chip-group" id="customLevelButtons">
+          <button type="button" class="chip-btn is-active" data-level="all">すべて</button>
+          <button type="button" class="chip-btn" data-level="basic">basic</button>
+          <button type="button" class="chip-btn" data-level="pre2">pre2</button>
+        </div>
+      </div>
+
+      <div class="setup-group">
+        <p class="setup-label">出題数</p>
+        <div class="chip-group" id="countButtons">
+          <button type="button" class="chip-btn" data-count="10">10問</button>
+          <button type="button" class="chip-btn" data-count="20">20問</button>
+          <button type="button" class="chip-btn" data-count="30">30問</button>
+        </div>
+      </div>
+
+      <button id="testStartBtn" class="btn-primary" type="button" disabled>テストを開始</button>
+      <button id="testCancelBtn" class="btn-text" type="button">ホームに戻る</button>
+    </div>
+  </main>
+
+  <main id="screen-test-result" class="screen">
+    <div class="result-box">
+      <p class="summary-title">テスト結果</p>
+      <p class="result-score" id="resultScore"></p>
+      <div class="result-list" id="resultList"></div>
+      <button id="resultHomeBtn" class="btn-primary" type="button">ホームに戻る</button>
+    </div>
+  </main>
+
+  <main id="screen-stats" class="screen">
+    <div class="stats-box">
+      <p class="summary-title">統計</p>
+
+      <section class="stats-section">
+        <h3>コンテンツ別 習得率</h3>
+        <div id="statsByType"></div>
+      </section>
+
+      <section class="stats-section">
+        <h3>レベル別 到達度</h3>
+        <div id="statsByLevel"></div>
+      </section>
+
+      <section class="stats-section">
+        <h3>文法：単元別正答率</h3>
+        <div id="statsGrammarUnits"></div>
+      </section>
+
+      <section class="stats-section">
+        <h3>テスト結果履歴</h3>
+        <div id="testHistoryList"></div>
+      </section>
+
+      <button id="statsHomeBtn" class="btn-primary" type="button">ホームに戻る</button>
+    </div>
+  </main>
+
 </div>
 <script src="js/config.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/srs.js"></script>
 <script src="js/quiz.js"></script>
+<script src="js/test.js"></script>
+<script src="js/stats.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

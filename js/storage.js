@@ -26,4 +26,16 @@ const Storage = {
   saveSettings(settings) {
     localStorage.setItem(this._key("settings"), JSON.stringify(settings));
   },
+
+  // TestResult（SPEC.md 3-6）の配列。新しい結果が先頭に来る想定
+  getTestResults() {
+    try {
+      return JSON.parse(localStorage.getItem(this._key("testResults"))) || [];
+    } catch (e) {
+      return [];
+    }
+  },
+  saveTestResults(results) {
+    localStorage.setItem(this._key("testResults"), JSON.stringify(results));
+  },
 };

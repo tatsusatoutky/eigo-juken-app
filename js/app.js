@@ -6,6 +6,9 @@
     home: el("screen-home"),
     session: el("screen-session"),
     summary: el("screen-summary"),
+    testSetup: el("screen-test-setup"),
+    testResult: el("screen-test-result"),
+    stats: el("screen-stats"),
   };
 
   function showScreen(name) {
@@ -18,14 +21,21 @@
     allEntryRefs: [], // [{ id, entryType }, ...] 全コンテンツ（word+phrase+dialogue+grammar）
     wordMeaningPool: [], // basic/pre2の単語（4択の不正解選択肢の抽出元）
     phrasePool: [], // 熟語全件（4択の不正解選択肢の抽出元）
+    grammarList: [],
     cards: {},
     settings: {},
+
+    mode: "srs", // "srs" | "test"
     queue: [],
     queueTotal: 0,
     current: null, // 現在の出題(Quiz.build の戻り値)
     lastWasWrong: false,
     sessionStudiedCount: 0,
     sessionCorrectCount: 0,
+
+    testCriteria: { mode: null, entryTypes: ["word", "phrase", "dialogue", "grammar"], level: "all", count: null },
+    testAnswers: [], // { entryType, entry, isCorrect }
+    testStartedAt: 0,
   };
 
   async function fetchJson(url) {
@@ -43,6 +53,7 @@
 
     state.wordMeaningPool = words.filter((w) => w.level === "basic" || w.level === "pre2");
     state.phrasePool = phrases;
+    state.grammarList = grammarQs;
 
     const groups = [
       ["word", words],
@@ -59,6 +70,8 @@
       });
     });
   }
+
+  // ---------- ホーム ----------
 
   function computeCounts() {
     const dueCount = Object.values(state.cards).filter((c) => SRS.isDue(c)).length;
@@ -82,9 +95,12 @@
     el("emptyMsg").hidden = hasWork;
     el("loadingMsg").hidden = true;
     el("statsMini").hidden = false;
+    el("homeNav").hidden = false;
   }
 
-  function buildQueue() {
+  // ---------- 学習セッション（SRS）／テスト共通のキュー進行 ----------
+
+  function buildSrsQueue() {
     const dueRefs = Object.values(state.cards)
       .filter((c) => SRS.isDue(c))
       .map((c) => ({ id: c.entryId, entryType: c.entryType }));
@@ -92,8 +108,9 @@
     return Quiz.shuffle(dueRefs.concat(newRefs));
   }
 
-  function startSession() {
-    state.queue = buildQueue();
+  function startSrsSession() {
+    state.mode = "srs";
+    state.queue = buildSrsQueue();
     state.queueTotal = state.queue.length;
     state.sessionStudiedCount = 0;
     state.sessionCorrectCount = 0;
@@ -111,15 +128,15 @@
 
   function nextQuestion() {
     if (state.queue.length === 0) {
-      endSession();
+      if (state.mode === "test") endTest();
+      else endSrsSession();
       return;
     }
     const ref = state.queue.shift();
     updateProgress();
     const record = state.entryById[ref.id];
     if (!record) {
-      // データ不整合時はスキップ
-      nextQuestion();
+      nextQuestion(); // データ不整合時はスキップ
       return;
     }
     state.current = Quiz.build(record.entryType, record.data, {
@@ -174,6 +191,7 @@
 
   function handleAnswer(isCorrect, chosenBtn) {
     const q = state.current;
+    if (!q) return; // 出題前後の想定外タイミングでの操作を無視する
     if (q.choices) {
       const buttons = Array.from(el("quizChoices").children);
       buttons.forEach((b) => {
@@ -187,6 +205,7 @@
 
   function handleSpellingSubmit() {
     const q = state.current;
+    if (!q) return; // 出題前後の想定外タイミングでの操作を無視する
     const input = el("spellingInput").value.trim();
     if (!input) return;
     const isCorrect = input.toLowerCase() === q.correct.toLowerCase();
@@ -195,9 +214,6 @@
 
   function showFeedback(isCorrect) {
     const q = state.current;
-    state.sessionStudiedCount += 1;
-    if (isCorrect) state.sessionCorrectCount += 1;
-
     const info = Quiz.describe(q.entryType, q.entry);
     const resultEl = el("feedbackResult");
     resultEl.textContent = isCorrect ? "正解！" : "不正解";
@@ -207,6 +223,17 @@
     el("feedbackExampleJa").textContent = info.exampleJa || "";
     el("quizFeedback").hidden = false;
 
+    if (state.mode === "test") {
+      state.testAnswers.push({ entryType: q.entryType, entry: q.entry, isCorrect, info });
+      el("rateButtons").hidden = true;
+      el("continueBtn").hidden = false;
+      el("continueBtn").textContent = "次へ";
+      return;
+    }
+
+    state.sessionStudiedCount += 1;
+    if (isCorrect) state.sessionCorrectCount += 1;
+
     if (isCorrect) {
       el("rateButtons").hidden = false;
       el("continueBtn").hidden = true;
@@ -214,11 +241,13 @@
       state.lastWasWrong = true;
       el("rateButtons").hidden = true;
       el("continueBtn").hidden = false;
+      el("continueBtn").textContent = "次へ";
     }
   }
 
   function applyGrade(grade) {
     const q = state.current;
+    if (!q) return; // 出題前後の想定外タイミングでの操作を無視する
     const entry = q.entry;
     const card = state.cards[entry.id] || SRS.newCard(entry.id, q.entryType);
     SRS.grade(card, grade);
@@ -231,17 +260,210 @@
     nextQuestion();
   }
 
-  function endSession() {
+  function handleContinueClick() {
+    if (state.mode === "test") {
+      nextQuestion();
+      return;
+    }
+    applyGrade("again"); // srsモードの不正解時のみここに来る
+  }
+
+  function endSrsSession() {
     const total = state.sessionStudiedCount;
     const correct = state.sessionCorrectCount;
-    el("summaryStat").textContent =
-      total > 0 ? "今回 " + total + "問中 " + correct + "問正解" : "";
+    el("summaryStat").textContent = total > 0 ? "今回 " + total + "問中 " + correct + "問正解" : "";
     showScreen("summary");
   }
 
+  // ---------- テストモード ----------
+
+  function modeLabel(mode) {
+    return { basic: "中学基礎", pre2: "英検準2級", weak: "苦手単元", custom: "自由選択" }[mode] || mode;
+  }
+
+  function updateTestStartEnabled() {
+    el("testStartBtn").disabled = !(state.testCriteria.mode && state.testCriteria.count);
+  }
+
+  function wireTestSetupScreen() {
+    document.querySelectorAll("#testModeButtons .chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#testModeButtons .chip-btn").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        state.testCriteria.mode = btn.dataset.mode;
+        el("customOptions").hidden = state.testCriteria.mode !== "custom";
+        updateTestStartEnabled();
+      });
+    });
+
+    document.querySelectorAll("#customLevelButtons .chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#customLevelButtons .chip-btn").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        state.testCriteria.level = btn.dataset.level;
+      });
+    });
+
+    document.querySelectorAll("#countButtons .chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#countButtons .chip-btn").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        state.testCriteria.count = Number(btn.dataset.count);
+        updateTestStartEnabled();
+      });
+    });
+  }
+
+  function openTestSetup() {
+    state.testCriteria = { mode: null, entryTypes: ["word", "phrase", "dialogue", "grammar"], level: "all", count: null };
+    document.querySelectorAll("#testModeButtons .chip-btn, #countButtons .chip-btn").forEach((b) => b.classList.remove("is-active"));
+    document.querySelectorAll("#customLevelButtons .chip-btn").forEach((b) => b.classList.remove("is-active"));
+    el("customLevelButtons").querySelector('[data-level="all"]').classList.add("is-active");
+    el("customOptions").hidden = true;
+    updateTestStartEnabled();
+    showScreen("testSetup");
+  }
+
+  function startTest() {
+    const criteria = { ...state.testCriteria };
+    if (criteria.mode === "custom") {
+      criteria.entryTypes = Array.from(document.querySelectorAll(".content-check:checked")).map((c) => c.value);
+      if (criteria.entryTypes.length === 0) criteria.entryTypes = ["word", "phrase", "dialogue", "grammar"];
+    } else if (criteria.mode === "basic" || criteria.mode === "pre2") {
+      criteria.level = criteria.mode;
+      criteria.entryTypes = ["word", "phrase", "dialogue", "grammar"];
+    }
+
+    const refs = TestMode.selectEntries(criteria, state.allEntryRefs, state.entryById, state.cards, criteria.count);
+    if (refs.length === 0) {
+      alert("この条件に合う問題がまだありません。「苦手単元」は一度も学習していないと対象がないので、先に少し学習してから試してください。");
+      return;
+    }
+
+    state.mode = "test";
+    state.testAnswers = [];
+    state.testStartedAt = Date.now();
+    state.testCriteria = criteria;
+    state.queue = refs;
+    state.queueTotal = refs.length;
+    showScreen("session");
+    nextQuestion();
+  }
+
+  function endTest() {
+    const total = state.testAnswers.length;
+    const correct = state.testAnswers.filter((a) => a.isCorrect).length;
+    const durationSec = Math.round((Date.now() - state.testStartedAt) / 1000);
+    const wrongIds = state.testAnswers.filter((a) => !a.isCorrect).map((a) => a.entry.id);
+
+    // 間違えた問題は復習対象として優先的にSRSへ組み込む（SPEC.md 6章）
+    state.testAnswers
+      .filter((a) => !a.isCorrect)
+      .forEach((a) => {
+        const card = state.cards[a.entry.id] || SRS.newCard(a.entry.id, a.entryType);
+        SRS.grade(card, "again");
+        state.cards[a.entry.id] = card;
+      });
+    Storage.saveCards(state.cards);
+
+    const modeDesc = modeLabel(state.testCriteria.mode) + "・" + total + "問";
+    TestMode.saveResult({
+      date: new Date().toISOString(),
+      mode: modeDesc,
+      total,
+      correct,
+      durationSec,
+      wrongIds,
+    });
+
+    el("resultScore").textContent = total > 0 ? correct + " / " + total + "問 正解（" + Math.round((correct / total) * 100) + "%）" : "";
+    el("resultList").innerHTML = state.testAnswers
+      .map((a) => {
+        const cls = a.isCorrect ? "is-correct" : "is-wrong";
+        const mark = a.isCorrect ? "◯" : "✕";
+        return (
+          '<div class="result-item ' +
+          cls +
+          '"><span class="result-mark">' +
+          mark +
+          "</span><div><p class=\"result-term\">" +
+          escapeHtml(a.info.term) +
+          (a.info.meaning ? "（" + escapeHtml(a.info.meaning) + "）" : "") +
+          '</p><p class="result-explain">' +
+          escapeHtml(a.info.exampleJa || a.info.exampleEn || "") +
+          "</p></div></div>"
+        );
+      })
+      .join("");
+
+    showScreen("testResult");
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function abortTestOrSrs() {
+    if (state.mode === "test") {
+      renderHome();
+      showScreen("home");
+      return;
+    }
+    endSrsSession();
+  }
+
+  // ---------- 統計 ----------
+
+  function renderBar(label, mastered, total) {
+    const pct = total === 0 ? 0 : Math.round((mastered / total) * 100);
+    return (
+      '<div class="stat-bar-row"><span class="stat-bar-label">' +
+      escapeHtml(label) +
+      '</span><div class="stat-bar-track"><div class="stat-bar-fill" style="width:' +
+      pct +
+      '%"></div></div><span class="stat-bar-num">' +
+      mastered +
+      " / " +
+      total +
+      "</span></div>"
+    );
+  }
+
+  function renderStatsScreen() {
+    const byType = Stats.byType(state.allEntryRefs, state.cards);
+    el("statsByType").innerHTML = Object.keys(Stats.TYPE_LABELS)
+      .map((t) => renderBar(Stats.TYPE_LABELS[t], byType[t].mastered, byType[t].total))
+      .join("");
+
+    const byLevel = Stats.byLevel(state.entryById, state.cards);
+    el("statsByLevel").innerHTML =
+      renderBar("basic", byLevel.basic.mastered, byLevel.basic.total) + renderBar("pre2", byLevel.pre2.mastered, byLevel.pre2.total);
+
+    const byUnit = Stats.grammarUnitAccuracy(state.grammarList, state.cards);
+    const unitKeys = Object.keys(byUnit);
+    el("statsGrammarUnits").innerHTML = unitKeys.length
+      ? unitKeys.map((unit) => renderBar(unit, byUnit[unit].correct, byUnit[unit].total)).join("")
+      : '<p class="empty-msg">まだ文法問題の学習履歴がありません。</p>';
+
+    const results = Storage.getTestResults();
+    el("testHistoryList").innerHTML = results.length
+      ? results
+          .slice(0, 20)
+          .map((r) => {
+            const d = new Date(r.date);
+            const dateStr = d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+            const pct = r.total > 0 ? Math.round((r.correct / r.total) * 100) : 0;
+            return '<div class="history-row"><span>' + escapeHtml(dateStr) + " ｜ " + escapeHtml(r.mode) + '</span><span class="history-score">' + r.correct + "/" + r.total + "（" + pct + "%）</span></div>";
+          })
+          .join("")
+      : '<p class="empty-msg">まだテストの記録がありません。</p>';
+  }
+
+  // ---------- イベント配線 ----------
+
   function wireEvents() {
-    el("startBtn").addEventListener("click", startSession);
-    el("exitBtn").addEventListener("click", endSession);
+    el("startBtn").addEventListener("click", startSrsSession);
+    el("exitBtn").addEventListener("click", abortTestOrSrs);
     el("backHomeBtn").addEventListener("click", () => {
       renderHome();
       showScreen("home");
@@ -250,11 +472,32 @@
     el("spellingInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") handleSpellingSubmit();
     });
-    el("continueBtn").addEventListener("click", () => applyGrade("again"));
+    el("continueBtn").addEventListener("click", handleContinueClick);
     el("rateButtons").addEventListener("click", (e) => {
       const btn = e.target.closest(".rate-btn");
       if (!btn) return;
       applyGrade(btn.dataset.grade);
+    });
+
+    el("testModeBtn").addEventListener("click", openTestSetup);
+    el("testCancelBtn").addEventListener("click", () => {
+      renderHome();
+      showScreen("home");
+    });
+    el("testStartBtn").addEventListener("click", startTest);
+    el("resultHomeBtn").addEventListener("click", () => {
+      renderHome();
+      showScreen("home");
+    });
+    wireTestSetupScreen();
+
+    el("statsBtn").addEventListener("click", () => {
+      renderStatsScreen();
+      showScreen("stats");
+    });
+    el("statsHomeBtn").addEventListener("click", () => {
+      renderHome();
+      showScreen("home");
     });
   }
 

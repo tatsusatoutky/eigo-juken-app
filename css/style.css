@@ -343,6 +343,163 @@ button:focus-visible{
   margin:0 0 4px;
 }
 
+/* ---------- ホーム：追加ナビ ---------- */
+.home-nav{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:14px;
+}
+.btn-secondary{
+  padding:12px;
+  font-size:0.9rem;
+  font-weight:600;
+  color:var(--blue-pen);
+  background:var(--card);
+  border:1px solid var(--blue-pen);
+  border-radius:10px;
+  cursor:pointer;
+}
+.btn-secondary:active{opacity:0.8;}
+
+/* ---------- テスト設定画面 ---------- */
+.setup-box{padding-top:8px;}
+.setup-group{margin-bottom:20px;}
+.setup-label{
+  font-size:0.8rem;
+  color:var(--ink-soft);
+  margin:0 0 8px;
+}
+.chip-group{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.chip-btn{
+  padding:9px 14px;
+  font-size:0.88rem;
+  border-radius:999px;
+  border:1px solid var(--card-border);
+  background:var(--card);
+  color:var(--ink-soft);
+  cursor:pointer;
+}
+.chip-btn.is-active{
+  border-color:var(--blue-pen);
+  color:var(--blue-pen);
+  background:var(--blue-pen-soft);
+  font-weight:700;
+}
+.check-row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:14px;
+  margin-bottom:14px;
+  font-size:0.9rem;
+}
+.check-row label{display:flex; align-items:center; gap:6px;}
+
+/* ---------- テスト結果画面 ---------- */
+.result-box{padding-top:8px;}
+.result-score{
+  text-align:center;
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  font-size:1.3rem;
+  font-weight:700;
+  color:var(--blue-pen);
+  margin:0 0 20px;
+}
+.result-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  margin-bottom:20px;
+}
+.result-item{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:10px 12px;
+  border-radius:10px;
+  border:1px solid var(--card-border);
+  background:var(--card);
+}
+.result-item.is-wrong{border-color:var(--red-pen);}
+.result-mark{
+  font-weight:700;
+  font-size:1.05rem;
+}
+.result-item.is-correct .result-mark{color:var(--green-ok);}
+.result-item.is-wrong .result-mark{color:var(--red-pen);}
+.result-term{
+  font-family:var(--font-mono);
+  font-weight:700;
+  margin:0 0 2px;
+}
+.result-explain{
+  font-size:0.82rem;
+  color:var(--ink-faint);
+  margin:0;
+}
+
+/* ---------- 統計画面 ---------- */
+.stats-box{padding-top:8px;}
+.stats-section{
+  margin-bottom:24px;
+}
+.stats-section h3{
+  font-family:var(--font-display);
+  font-size:0.98rem;
+  margin:0 0 10px;
+}
+.stat-bar-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:8px;
+  font-size:0.82rem;
+}
+.stat-bar-label{
+  flex:0 0 92px;
+  color:var(--ink-soft);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.stat-bar-track{
+  flex:1;
+  height:8px;
+  border-radius:4px;
+  background:var(--card-border);
+  overflow:hidden;
+}
+.stat-bar-fill{
+  height:100%;
+  background:var(--blue-pen);
+}
+.stat-bar-num{
+  flex:0 0 auto;
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  color:var(--ink-faint);
+}
+.history-row{
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  font-size:0.8rem;
+  padding:8px 0;
+  border-bottom:1px dashed var(--card-border);
+  color:var(--ink-soft);
+}
+.history-score{
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  color:var(--ink);
+  white-space:nowrap;
+}
+
 @media (prefers-reduced-motion: reduce){
   *{transition:none !important;}
 }
